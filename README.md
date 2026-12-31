@@ -8,7 +8,7 @@ reproduce música.
 
 ## Para qué sirve
 
-TIDAL no ofrece una forma sencilla de usar su catálogo desde un microcontrolador.
+Permite usar tu cuenta de TIDAL desde un microcontrolador.
 Las librerías que existen, como tidalapi, están hechas para Python y un ordenador.
 Este proyecto lleva las funciones básicas a una placa de pocos euros, sin
 Raspberry Pi ni PC de por medio. Puede servir como base para:
@@ -80,7 +80,7 @@ una capa en C que haga de puente.
 - [tidalrs](https://github.com/phayes/tidalrs), una librería de Rust con licencia
   MIT. De ella salen las direcciones, los parámetros y los formatos de TIDAL.
 - [ESP-IDF](https://github.com/espressif/esp-idf), el sistema oficial de Espressif
-  para el ESP32, y [esp-idf-svc](https://github.com/esp-rs/esp-idf-svc), que permite
+  para el ESP32, y [esp-idf-svc](https://github.com/esp-rs/esp-idf), que permite
   usarlo desde Rust. Se encargan del WiFi, el HTTPS y la memoria flash.
 - [qrcodegen](https://github.com/nayuki/QR-Code-generator), que genera el QR.
 
