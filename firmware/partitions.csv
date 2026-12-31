@@ -1,0 +1,7 @@
+# Reparto de la memoria flash.
+# Los datos guardados (nvs) van DESPUÉS del programa: así, al cargar una versión
+# nueva sin borrar la placa, se conservan el WiFi y la sesión.
+# Nombre,  Tipo, Subtipo, Dirección, Tamaño
+factory,   app,  factory, 0x10000,   3M
+nvs,       data, nvs,     0x310000,  64K
+phy_init,  data, phy,     0x320000,  4K
