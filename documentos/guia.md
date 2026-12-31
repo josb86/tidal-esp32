@@ -51,15 +51,9 @@ Escribe cada orden y pulsa Enter.
 ESP32-S3 no ve las de 5 GHz. Con `redes` puedes ver las que encuentra.
 
 **`claves`** pide el `client_id` y el `client_secret`. Identifican a la aplicación,
-no a tu cuenta, y este proyecto no trae ninguno. Si ya usas la librería
-[tidalapi](https://github.com/EbbLabs/python-tidal) en otro equipo, puedes ver los
-que utiliza ejecutando allí, con el mismo Python que la tiene instalada:
-
-```
-python3 -c "import tidalapi; c = tidalapi.Config(); print(c.client_id); print(c.client_secret)"
-```
-
-No los publiques en ningún sitio.
+no a tu cuenta, y este proyecto no trae ninguno. Aquí se explica desde cero
+[cómo obtenerlos](../README.md#obtener-el-client_id-y-el-client_secret). No los
+publiques en ningún sitio.
 
 **`login`** muestra un QR. Escanéalo con el teléfono donde tienes TIDAL y aprueba el
 acceso. Si el QR no se lee, escribe `i` y Enter para invertir los colores, o abre
