@@ -6,6 +6,42 @@ Conecta un ESP32 a TIDAL. Librería no oficial, escrita en Rust.
 canciones, álbumes, artistas y playlists desde el monitor serial. Todavía no
 reproduce música.
 
+## Para qué sirve
+
+TIDAL no ofrece una forma sencilla de usar su catálogo desde un microcontrolador.
+Las librerías que existen, como tidalapi, están hechas para Python y un ordenador.
+Este proyecto lleva las funciones básicas a una placa de pocos euros, sin
+Raspberry Pi ni PC de por medio. Puede servir como base para:
+
+- un mando con pantalla y encoder para buscar música;
+- la parte de TIDAL de un reproductor o *streamer* casero;
+- aprender cómo un ESP32 hace peticiones HTTPS y guarda una sesión, en Rust.
+
+## Qué hace
+
+| Función | Estado |
+|---|---|
+| Conectarse al WiFi y recordar la red | Funciona |
+| Iniciar sesión escaneando un QR, sin escribir la contraseña de TIDAL en la placa | Funciona |
+| Buscar canciones, álbumes, artistas y playlists | Funciona |
+| Manejarlo todo desde el monitor serial, por cualquiera de los dos puertos USB | Funciona |
+| Renovar sola la sesión cuando caduca | Hecho, probado solo en simulación |
+| Reproducir música | Todavía no |
+| Usarla como librería de Arduino | Todavía no |
+
+Así se ve una búsqueda:
+
+```
+> buscar soda stereo
+
+ÁLBUMES
+  Canción Animal (Remastered) - Soda Stereo (1990), 10 canciones  id 3347132
+  Sueño Stereo (Remastered) - Soda Stereo (1995), 12 canciones  id 3347134
+
+ARTISTAS
+  Soda Stereo  id 3633734
+```
+
 ## Empezar
 
 Sigue la [guía paso a paso](documentos/guia.md): se carga desde el navegador y
@@ -35,6 +71,18 @@ impl Http for MiPlaca {
 
 La idea es que más adelante se pueda usar también como librería de Arduino, con
 una capa en C que haga de puente.
+
+## En qué está basado
+
+- [tidalapi](https://github.com/EbbLabs/python-tidal), la librería de Python para
+  TIDAL, es la inspiración: la idea es ofrecer algo parecido en un ESP32. No se ha
+  copiado ni traducido su código, que tiene otra licencia (LGPL).
+- [tidalrs](https://github.com/phayes/tidalrs), una librería de Rust con licencia
+  MIT. De ella salen las direcciones, los parámetros y los formatos de TIDAL.
+- [ESP-IDF](https://github.com/espressif/esp-idf), el sistema oficial de Espressif
+  para el ESP32, y [esp-idf-svc](https://github.com/esp-rs/esp-idf-svc), que permite
+  usarlo desde Rust. Se encargan del WiFi, el HTTPS y la memoria flash.
+- [qrcodegen](https://github.com/nayuki/QR-Code-generator), que genera el QR.
 
 ## Compilar y probar
 
