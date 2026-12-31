@@ -11,8 +11,8 @@ reproduce música.
 Sigue la [guía paso a paso](documentos/guia.md): se carga desde el navegador y
 no hace falta instalar Rust.
 
-Placa probada: ninguna todavía. El firmware está pensado para la **Waveshare
-ESP32-S3-Pico** y, por ahora, solo se ha ejecutado en un ESP32-S3 emulado.
+Placa probada: **Waveshare ESP32-S3-Pico** (ESP32-S3R2, 2 MB de PSRAM). El WiFi, el
+login y la búsqueda funcionan en ella con el TIDAL real.
 
 ## Cómo está organizado
 
