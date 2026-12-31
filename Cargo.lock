@@ -94,7 +94,7 @@ dependencies = [
 
 [[package]]
 name = "tidal-consola"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "qrcodegen-no-heap",
  "tidal-core",
@@ -102,7 +102,7 @@ dependencies = [
 
 [[package]]
 name = "tidal-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",

@@ -4,8 +4,10 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::http::{codificar_url, formulario};
-use crate::modelos::ResultadosCrudos;
-use crate::{Error, Http, Metodo, Peticion, Respuesta, Resultados};
+use crate::modelos::{Envuelto, Lista, ResultadosCrudos};
+use crate::{
+    Album, Artista, Cancion, Error, Http, Metodo, Pagina, Peticion, Playlist, Respuesta, Resultados,
+};
 
 const URL_CODIGO: &str = "https://auth.tidal.com/v1/oauth2/device_authorization";
 const URL_TOKEN: &str = "https://auth.tidal.com/v1/oauth2/token";
@@ -30,6 +32,10 @@ pub struct Sesion {
     pub token_renovacion: String,
     /// País de la cuenta (por ejemplo `ES`). TIDAL lo pide en las búsquedas.
     pub pais: String,
+    /// Número de usuario, para pedir su biblioteca. Falta en las sesiones que se
+    /// guardaron con la versión 0.1: se le pregunta a TIDAL la primera vez.
+    #[serde(default)]
+    pub usuario: Option<u64>,
 }
 
 /// Lo que hay que mostrar a la persona para que apruebe el acceso.
@@ -83,6 +89,7 @@ struct TokenCrudo {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct UsuarioCrudo {
+    user_id: Option<u64>,
     country_code: Option<String>,
 }
 
@@ -165,6 +172,7 @@ impl Cliente {
         let r = publicar(http, URL_TOKEN, &cuerpo)?;
         if r.estado == 200 {
             let t: TokenCrudo = leer_json(&r)?;
+            let usuario = t.user.as_ref().and_then(|u| u.user_id);
             let (Some(token_renovacion), Some(pais)) =
                 (t.refresh_token, t.user.and_then(|u| u.country_code))
             else {
@@ -174,6 +182,7 @@ impl Cliente {
                 token_acceso: t.access_token,
                 token_renovacion,
                 pais,
+                usuario,
             }));
             return Ok(EstadoLogin::Aprobado);
         }
@@ -203,6 +212,127 @@ impl Cliente {
         );
         let crudos: ResultadosCrudos = self.obtener(http, &url)?;
         Ok(crudos.into())
+    }
+
+    /// Las playlists que creó la persona y las que guardó de otros.
+    ///
+    /// Como todas las listas, se pide por trozos: `limite` elementos a partir de
+    /// la posición `desde` (la primera es la 0). TIDAL no da más de 50 playlists
+    /// de una vez.
+    pub fn mis_playlists(
+        &mut self,
+        http: &mut impl Http,
+        desde: u32,
+        limite: u32,
+    ) -> Result<Pagina<Playlist>, Error> {
+        self.biblioteca(http, "playlistsAndFavoritePlaylists?", desde, limite)
+    }
+
+    /// Las canciones marcadas como favoritas, primero las más recientes.
+    pub fn canciones_favoritas(
+        &mut self,
+        http: &mut impl Http,
+        desde: u32,
+        limite: u32,
+    ) -> Result<Pagina<Cancion>, Error> {
+        self.biblioteca(
+            http,
+            "favorites/tracks?order=DATE&orderDirection=DESC&",
+            desde,
+            limite,
+        )
+    }
+
+    /// Los álbumes favoritos, primero los más recientes.
+    pub fn albumes_favoritos(
+        &mut self,
+        http: &mut impl Http,
+        desde: u32,
+        limite: u32,
+    ) -> Result<Pagina<Album>, Error> {
+        self.biblioteca(
+            http,
+            "favorites/albums?order=DATE&orderDirection=DESC&",
+            desde,
+            limite,
+        )
+    }
+
+    /// Los artistas favoritos, primero los más recientes.
+    pub fn artistas_favoritos(
+        &mut self,
+        http: &mut impl Http,
+        desde: u32,
+        limite: u32,
+    ) -> Result<Pagina<Artista>, Error> {
+        self.biblioteca(
+            http,
+            "favorites/artists?order=DATE&orderDirection=DESC&",
+            desde,
+            limite,
+        )
+    }
+
+    /// Las canciones de una playlist, sea propia o de otra persona. No incluye
+    /// los videos que pueda tener.
+    pub fn canciones_de_playlist(
+        &mut self,
+        http: &mut impl Http,
+        uuid: &str,
+        desde: u32,
+        limite: u32,
+    ) -> Result<Pagina<Cancion>, Error> {
+        let ruta = format!("playlists/{}/tracks?", codificar_url(uuid));
+        let lista: Lista<Cancion> = self.obtener_trozo(http, &ruta, desde, limite)?;
+        Ok(lista.en_pagina(desde, limite, Some))
+    }
+
+    /// Pide un trozo de algo que pertenece a la persona. En estas listas TIDAL
+    /// mete cada elemento dentro de otro objeto, junto a la fecha en que se guardó.
+    fn biblioteca<T: DeserializeOwned>(
+        &mut self,
+        http: &mut impl Http,
+        que: &str,
+        desde: u32,
+        limite: u32,
+    ) -> Result<Pagina<T>, Error> {
+        let usuario = self.usuario(http)?;
+        let ruta = format!("users/{usuario}/{que}");
+        let lista: Lista<Envuelto<T>> = self.obtener_trozo(http, &ruta, desde, limite)?;
+        Ok(lista.en_pagina(desde, limite, |e| e.item))
+    }
+
+    /// `ruta` tiene que acabar en `?` o en `&`.
+    fn obtener_trozo<T: DeserializeOwned>(
+        &mut self,
+        http: &mut impl Http,
+        ruta: &str,
+        desde: u32,
+        limite: u32,
+    ) -> Result<T, Error> {
+        let pais = &self.sesion.as_ref().ok_or(Error::SinSesion)?.pais;
+        let url = format!(
+            "{URL_API}/{ruta}limit={limite}&offset={desde}\
+             &countryCode={}&locale=en_US&deviceType=BROWSER",
+            codificar_url(pais),
+        );
+        self.obtener(http, &url)
+    }
+
+    /// El número de usuario. Si no se conoce, lo pregunta y lo deja en la sesión.
+    fn usuario(&mut self, http: &mut impl Http) -> Result<u64, Error> {
+        if let Some(usuario) = self.sesion.as_ref().ok_or(Error::SinSesion)?.usuario {
+            return Ok(usuario);
+        }
+        let datos: UsuarioCrudo = self.obtener(http, &format!("{URL_API}/sessions"))?;
+        let usuario = datos
+            .user_id
+            .ok_or_else(|| Error::RespuestaInvalida("falta el número de usuario".into()))?;
+        // `obtener` pudo renovar la sesión: se completa la que haya ahora.
+        let mut sesion = self.sesion.clone().ok_or(Error::SinSesion)?;
+        sesion.usuario = Some(usuario);
+        self.cambiar_sesion(Some(sesion));
+        Ok(usuario)
     }
 
     /// Hace una petición con la sesión puesta. Si TIDAL dice que el token
@@ -255,6 +385,7 @@ impl Cliente {
                 // Al renovar, TIDAL puede no repetir estos datos: valen los de antes.
                 token_renovacion: t.refresh_token.unwrap_or(anterior.token_renovacion),
                 pais: t.user.and_then(|u| u.country_code).unwrap_or(anterior.pais),
+                usuario: anterior.usuario,
             }));
             return Ok(());
         }

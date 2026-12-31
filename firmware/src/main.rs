@@ -1,5 +1,5 @@
-//! Firmware de ejemplo: WiFi, inicio de sesión en TIDAL con QR y búsqueda,
-//! todo desde el monitor serial.
+//! Firmware de ejemplo: WiFi, inicio de sesión en TIDAL con QR, búsqueda y
+//! biblioteca, todo desde el monitor serial.
 //!
 //! Aquí se une la lógica de TIDAL (`tidal-core`) con la placa. Cada archivo se
 //! ocupa de una cosa:
@@ -23,12 +23,15 @@ use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use esp_idf_svc::sys;
 use red::RedEsp;
 use serial::Serial;
-use tidal_consola::{dibujar_qr, mostrar_resultados, Orden};
-use tidal_core::{Cliente, Error, EstadoLogin};
+use tidal_consola::{dibujar_qr, mostrar_numerados, mostrar_resultados, EnLinea, Favoritos, Orden};
+use tidal_core::{Cliente, Error, EstadoLogin, Pagina, Playlist};
 use wifi::Wifi;
 
 /// Resultados de cada tipo que se piden en una búsqueda.
 const RESULTADOS_POR_TIPO: u32 = 5;
+
+/// Elementos que se muestran de una vez al ver una lista. TIDAL admite hasta 50.
+const ELEMENTOS_POR_TROZO: u32 = 20;
 
 const AYUDA: &str = "
 Órdenes (escribe una y pulsa Enter):
@@ -37,6 +40,11 @@ const AYUDA: &str = "
   claves          poner el client_id y el client_secret de TIDAL
   login           iniciar sesión en TIDAL con un QR
   buscar <texto>  buscar canciones, álbumes, artistas y playlists
+  playlists       ver tus playlists
+  lista <número>  ver las canciones de una playlist (vale también su id)
+  favoritos       ver tus canciones favoritas
+                  (también: favoritos albumes, favoritos artistas)
+  mas             seguir viendo la última lista
   estado          ver qué está configurado
   salir           olvidar la sesión de TIDAL
   borrar          borrar todo lo guardado en la placa
@@ -55,6 +63,8 @@ fn main() -> Result<()> {
         almacen: Almacen::nuevo(particion)?,
         wifi: Wifi::nuevo(perifericos.modem, eventos)?,
         cliente: None,
+        playlists: Vec::new(),
+        continuacion: None,
     };
     app.arrancar();
     loop {
@@ -68,6 +78,17 @@ struct App {
     wifi: Wifi,
     /// Existe solo cuando ya se pusieron las claves de TIDAL.
     cliente: Option<Cliente>,
+    /// Las playlists que se han mostrado, en orden: así `lista 3` sabe cuál es.
+    playlists: Vec<Playlist>,
+    /// Lo que enseñaría la orden `mas`: qué lista y desde qué posición.
+    continuacion: Option<(Vista, u32)>,
+}
+
+/// Las listas que se pueden recorrer con la orden `mas`.
+enum Vista {
+    Playlists,
+    Favoritos(Favoritos),
+    CancionesDe { uuid: String, titulo: String },
 }
 
 impl App {
@@ -103,6 +124,16 @@ impl App {
             Orden::Claves => self.configurar_claves(),
             Orden::Login => self.login(),
             Orden::Buscar(texto) => self.buscar(texto),
+            Orden::Playlists => self.ver(Vista::Playlists, 0),
+            Orden::Lista(cual) => self.ver_playlist(cual),
+            Orden::Favoritos(f) => self.ver(Vista::Favoritos(f), 0),
+            Orden::Mas => match self.continuacion.take() {
+                Some((vista, desde)) => self.ver(vista, desde),
+                None => {
+                    println!("No hay nada más que mostrar.");
+                    Ok(())
+                }
+            },
             Orden::Salir => self.salir(),
             Orden::BorrarTodo => self.borrar_todo(),
             Orden::Desconocida(o) => {
@@ -125,7 +156,7 @@ impl App {
         } else if !self.hay_sesion() {
             "escribe: login"
         } else {
-            "todo listo, prueba: buscar soda stereo"
+            "todo listo, prueba: playlists"
         };
         println!("\nSiguiente paso: {paso}");
     }
@@ -135,6 +166,9 @@ impl App {
     }
 
     fn cargar_cliente(&mut self) {
+        // Lo que se estaba viendo podía ser de otra cuenta.
+        self.playlists.clear();
+        self.continuacion = None;
         self.cliente = self
             .almacen
             .credenciales()
@@ -295,17 +329,22 @@ impl App {
         Ok(())
     }
 
+    /// Comprueba que hay sesión y WiFi. Si falta algo, lo dice.
+    fn listo_para_pedir(&mut self) -> bool {
+        if !self.hay_sesion() {
+            println!("Todavía falta algo por configurar.");
+            self.siguiente_paso();
+            return false;
+        }
+        self.hay_wifi()
+    }
+
     fn buscar(&mut self, texto: &str) -> Result<()> {
         if texto.is_empty() {
             println!("Escribe qué buscar, por ejemplo: buscar soda stereo");
             return Ok(());
         }
-        if !self.hay_sesion() {
-            println!("Todavía falta algo antes de buscar.");
-            self.siguiente_paso();
-            return Ok(());
-        }
-        if !self.hay_wifi() {
+        if !self.listo_para_pedir() {
             return Ok(());
         }
         let Some(cliente) = self.cliente.as_mut() else {
@@ -320,6 +359,82 @@ impl App {
         mostrar_resultados(&resultado?, &mut salida)?;
         println!("{salida}");
         println!("({:.1} segundos)", inicio.elapsed().as_secs_f32());
+        Ok(())
+    }
+
+    /// `cual` es el número que salió en `playlists`, o el id de cualquier playlist.
+    fn ver_playlist(&mut self, cual: &str) -> Result<()> {
+        if cual.is_empty() {
+            println!("Escribe el número de la playlist, por ejemplo: lista 1");
+            return Ok(());
+        }
+        let (uuid, titulo) = match cual.parse::<usize>() {
+            Ok(numero) => {
+                let Some(p) = numero.checked_sub(1).and_then(|i| self.playlists.get(i)) else {
+                    println!("No hay ninguna playlist con ese número. Escribe: playlists");
+                    return Ok(());
+                };
+                (p.uuid.clone(), p.titulo.clone())
+            }
+            Err(_) => (cual.to_string(), "Playlist".to_string()),
+        };
+        self.ver(Vista::CancionesDe { uuid, titulo }, 0)
+    }
+
+    /// Pide a TIDAL un trozo de una lista y lo muestra.
+    fn ver(&mut self, vista: Vista, desde: u32) -> Result<()> {
+        if !self.listo_para_pedir() {
+            return Ok(());
+        }
+        let Some(cliente) = self.cliente.as_mut() else {
+            return Ok(());
+        };
+        println!("Cargando...");
+        let inicio = Instant::now();
+        let (red, n) = (&mut RedEsp, ELEMENTOS_POR_TROZO);
+        let primero = desde as usize + 1;
+        let resultado = match &vista {
+            Vista::Playlists => cliente.mis_playlists(red, desde, n).map(|p| {
+                if desde == 0 {
+                    self.playlists.clear();
+                }
+                // El número que se muestra es la posición en `self.playlists`.
+                let texto = texto_de("Tus playlists", self.playlists.len() + 1, &p);
+                self.playlists.extend(p.elementos);
+                (texto, p.siguiente)
+            }),
+            Vista::Favoritos(Favoritos::Canciones) => cliente
+                .canciones_favoritas(red, desde, n)
+                .map(|p| (texto_de("Tus canciones favoritas", primero, &p), p.siguiente)),
+            Vista::Favoritos(Favoritos::Albumes) => cliente
+                .albumes_favoritos(red, desde, n)
+                .map(|p| (texto_de("Tus álbumes favoritos", primero, &p), p.siguiente)),
+            Vista::Favoritos(Favoritos::Artistas) => cliente
+                .artistas_favoritos(red, desde, n)
+                .map(|p| (texto_de("Tus artistas favoritos", primero, &p), p.siguiente)),
+            Vista::CancionesDe { uuid, titulo } => cliente
+                .canciones_de_playlist(red, uuid, desde, n)
+                .map(|p| (texto_de(titulo, primero, &p), p.siguiente)),
+        };
+        // La sesión pudo renovarse, completarse o dejar de valer.
+        guardar_si_cambio(&self.almacen, cliente)?;
+        let (texto, siguiente) = match resultado {
+            Ok(r) => r,
+            Err(e) => {
+                // Tras un fallo, `mas` vuelve a intentar el mismo trozo.
+                self.continuacion = Some((vista, desde));
+                return Err(e.into());
+            }
+        };
+        println!("{texto}");
+        println!("({:.1} segundos)", inicio.elapsed().as_secs_f32());
+        if matches!(vista, Vista::Playlists) && !self.playlists.is_empty() {
+            println!("Para ver las canciones de una, escribe por ejemplo: lista 1");
+        }
+        if siguiente.is_some() {
+            println!("Hay más. Para seguir, escribe: mas");
+        }
+        self.continuacion = siguiente.map(|desde| (vista, desde));
         Ok(())
     }
 
@@ -339,7 +454,7 @@ impl App {
             return Ok(());
         }
         self.almacen.borrar_todo()?;
-        self.cliente = None;
+        self.cargar_cliente(); // sin claves guardadas, se queda en None
         self.wifi.desconectar()?;
         println!("Borrado.");
         self.siguiente_paso();
@@ -352,6 +467,17 @@ fn guardar_si_cambio(almacen: &Almacen, cliente: &mut Cliente) -> Result<()> {
         almacen.guardar_sesion(cliente.sesion())?;
     }
     Ok(())
+}
+
+/// Prepara el texto de un trozo de lista, con su título y el total.
+fn texto_de<T: EnLinea>(titulo: &str, primero: usize, pagina: &Pagina<T>) -> String {
+    let mut texto = format!("\n{titulo} ({} en total)\n", pagina.total);
+    if pagina.elementos.is_empty() {
+        texto.push_str("  No hay nada que mostrar.\n");
+    }
+    // Escribir en un String nunca falla.
+    let _ = mostrar_numerados(&pagina.elementos, primero, &mut texto);
+    texto
 }
 
 fn mostrar_qr(url: &str, fondo_oscuro: bool) {

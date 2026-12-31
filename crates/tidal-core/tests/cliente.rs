@@ -66,6 +66,7 @@ fn con_sesion() -> Cliente {
         token_acceso: "acceso-1".into(),
         token_renovacion: "renueva-1".into(),
         pais: "ES".into(),
+        usuario: Some(77),
     };
     Cliente::nuevo(credenciales(), Some(sesion))
 }
@@ -106,8 +107,8 @@ fn login_completo_con_codigo() {
     assert!(!c.sesion_cambiada());
     let s = c.sesion().unwrap();
     assert_eq!(
-        (s.token_acceso.as_str(), s.pais.as_str()),
-        ("acceso-1", "ES")
+        (s.token_acceso.as_str(), s.pais.as_str(), s.usuario),
+        ("acceso-1", "ES", Some(1))
     );
 
     assert_eq!(tidal.pedidos[0].3, "client_id=id&scope=r_usr%20w_usr");
@@ -167,8 +168,8 @@ fn renueva_la_sesion_y_repite() {
     // Lo que TIDAL no repite al renovar se conserva.
     let s = c.sesion().unwrap();
     assert_eq!(
-        (s.token_renovacion.as_str(), s.pais.as_str()),
-        ("renueva-1", "ES")
+        (s.token_renovacion.as_str(), s.pais.as_str(), s.usuario),
+        ("renueva-1", "ES", Some(77))
     );
 }
 
@@ -212,4 +213,105 @@ fn sin_sesion_no_llama_a_tidal() {
     let e = Cliente::nuevo(credenciales(), None).buscar(&mut tidal, "x", 5);
     assert_eq!(e, Err(Error::SinSesion));
     assert!(tidal.pedidos.is_empty());
+}
+
+#[test]
+fn mis_playlists_por_trozos() {
+    let mut tidal = TidalFalso::con(&[(
+        200,
+        r#"{"limit":2,"offset":2,"totalNumberOfItems":5,"items":[
+            {"type":"USER_CREATED","created":"2024-01-01","playlist":
+                {"uuid":"u-1","title":"Mía","numberOfTracks":3,"creator":{"id":77}}},
+            {"type":"USER_FAVORITE","created":"2024-01-01","playlist":null}]}"#,
+    )]);
+    let p = con_sesion().mis_playlists(&mut tidal, 2, 2).unwrap();
+    assert_eq!(p.elementos.len(), 1);
+    assert_eq!(p.elementos[0].titulo, "Mía");
+    assert_eq!((p.total, p.siguiente), (5, Some(4)));
+    assert_eq!(
+        tidal.pedidos[0].1,
+        "https://api.tidal.com/v1/users/77/playlistsAndFavoritePlaylists\
+         ?limit=2&offset=2&countryCode=ES&locale=en_US&deviceType=BROWSER"
+    );
+}
+
+#[test]
+fn favoritos() {
+    let mut tidal = TidalFalso::con(&[
+        (
+            200,
+            r#"{"totalNumberOfItems":1,"items":[{"created":"2024","item":
+                {"id":30,"title":"Canción","duration":245,"artists":[{"id":10,"name":"Grupo Ñ"}]}}]}"#,
+        ),
+        (
+            200,
+            r#"{"totalNumberOfItems":1,"items":[{"item":{"id":20,"title":"Disco"}}]}"#,
+        ),
+        (200, r#"{"totalNumberOfItems":0,"items":[]}"#),
+    ]);
+    let mut c = con_sesion();
+    let canciones = c.canciones_favoritas(&mut tidal, 0, 20).unwrap();
+    assert_eq!(canciones.elementos[0].artistas[0].nombre, "Grupo Ñ");
+    assert_eq!(canciones.siguiente, None);
+    let albumes = c.albumes_favoritos(&mut tidal, 0, 20).unwrap();
+    assert_eq!(albumes.elementos[0].titulo, "Disco");
+    let artistas = c.artistas_favoritos(&mut tidal, 0, 20).unwrap();
+    assert!(artistas.elementos.is_empty());
+    for (pedido, que) in tidal.pedidos.iter().zip(["tracks", "albums", "artists"]) {
+        assert!(pedido.1.starts_with(&format!(
+            "https://api.tidal.com/v1/users/77/favorites/{que}\
+             ?order=DATE&orderDirection=DESC&limit=20&offset=0&"
+        )));
+    }
+}
+
+#[test]
+fn canciones_de_una_playlist() {
+    let mut tidal = TidalFalso::con(&[
+        (
+            200,
+            r#"{"totalNumberOfItems":9,"items":[{"id":30,"title":"Canción"}]}"#,
+        ),
+        // El total no cuadra: un trozo vacío es el final.
+        (200, r#"{"totalNumberOfItems":9,"items":[]}"#),
+        (404, r#"{"status":404,"userMessage":"Playlist not found"}"#),
+    ]);
+    let mut c = con_sesion();
+    let p = c.canciones_de_playlist(&mut tidal, "a-1", 0, 2).unwrap();
+    assert_eq!(p.elementos[0].id, 30);
+    assert_eq!(p.siguiente, Some(2));
+    assert!(tidal.pedidos[0]
+        .1
+        .starts_with("https://api.tidal.com/v1/playlists/a-1/tracks?limit=2&offset=0&"));
+    let p = c.canciones_de_playlist(&mut tidal, "a-1", 2, 2).unwrap();
+    assert_eq!(p.siguiente, None);
+    // Lo que escribe la persona no puede cambiar la dirección a la que se llama.
+    let e = c.canciones_de_playlist(&mut tidal, "../x?y", 0, 2);
+    assert!(matches!(e, Err(Error::Api { estado: 404, .. })));
+    assert!(tidal.pedidos[2].1.contains("/playlists/..%2Fx%3Fy/tracks?"));
+}
+
+/// Las sesiones de la versión 0.1 no guardaban el número de usuario: deben
+/// seguir valiendo, sin repetir el inicio de sesión.
+#[test]
+fn sesion_antigua_averigua_el_usuario_una_vez() {
+    let antigua = r#"{"token_acceso":"acceso-1","token_renovacion":"renueva-1","pais":"ES"}"#;
+    let sesion: Sesion = serde_json::from_str(antigua).unwrap();
+    let mut c = Cliente::nuevo(credenciales(), Some(sesion));
+    let mut tidal = TidalFalso::con(&[
+        (401, CADUCADO),
+        (200, RENOVADO),
+        (200, r#"{"sessionId":"s","userId":88,"countryCode":"ES"}"#),
+        (200, VACIO),
+        (200, VACIO),
+    ]);
+    c.mis_playlists(&mut tidal, 0, 20).unwrap();
+    assert!(c.sesion_cambiada());
+    c.mis_playlists(&mut tidal, 0, 20).unwrap();
+    assert!(!c.sesion_cambiada());
+    assert_eq!(tidal.pedidos.len(), 5);
+    assert_eq!(tidal.pedidos[2].1, "https://api.tidal.com/v1/sessions");
+    assert!(tidal.pedidos[4].1.contains("/users/88/"));
+    let s = c.sesion().unwrap();
+    assert_eq!((s.token_acceso.as_str(), s.usuario), ("acceso-2", Some(88)));
 }
