@@ -24,6 +24,7 @@ Raspberry Pi ni PC de por medio. Puede servir como base para:
 | Conectarse al WiFi y recordar la red | Funciona |
 | Iniciar sesión escaneando un QR, sin escribir la contraseña de TIDAL en la placa | Funciona |
 | Buscar canciones, álbumes, artistas y playlists | Funciona |
+| Ver tus playlists, sus canciones y tus favoritos | Hecho, probado solo en simulación |
 | Manejarlo todo desde el monitor serial, por cualquiera de los dos puertos USB | Funciona |
 | Renovar sola la sesión cuando caduca | Hecho, probado solo en simulación |
 | Reproducir música | Todavía no |
