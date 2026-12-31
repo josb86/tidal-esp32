@@ -13,8 +13,8 @@ teléfono no funciona) y un cable USB-C que transmita datos.
 2. Conecta la placa por USB.
 3. Abre <https://espressif.github.io/esptool-js/>.
 4. En la sección **Program**, elige la velocidad 460800 y pulsa **Connect**.
-5. Elige el puerto. La placa puede mostrar dos: elige el que diga **CH343** o
-   **USB-Enhanced-SERIAL**, no el que diga "JTAG".
+5. Elige el puerto. La placa puede mostrar dos (uno con **CH343** o
+   **USB-Enhanced-SERIAL** y otro con **JTAG**): sirve cualquiera.
 6. En **Flash Address** escribe `0x0` y elige el archivo `tidal-esp32s3.bin`.
 7. Pulsa **Program** y espera a que termine.
 8. Pulsa **Disconnect** y luego el botón **RESET** de la placa.
@@ -31,12 +31,14 @@ La consola de la página anterior solo muestra texto, no deja escribir. Usa esta
 
 1. Abre <https://googlechromelabs.github.io/serial-terminal/>.
 2. Deja la velocidad en **115200** y las demás opciones como están.
-3. Pulsa **Connect** y elige el mismo puerto de antes.
-4. Pulsa **RESET** en la placa. Verás:
+3. Si la otra página sigue abierta, ciérrala: solo una puede usar el puerto.
+4. Pulsa **Connect** y elige el puerto. Cada cinco segundos aparecerá:
 
 ```
-=== tidal-esp32 0.1.0 ===
+tidal-esp32 listo. Pulsa Enter para empezar.
 ```
+
+5. Haz clic en la ventana negra y pulsa Enter.
 
 También sirve el monitor serial de Arduino, a 115200 baudios. Si allí el fondo es
 claro, el QR saldrá con los colores al revés: se arregla con `i`, como se explica abajo.
@@ -88,7 +90,7 @@ buscar soda stereo
 
 | Qué ves | Qué hacer |
 |---|---|
-| Nada en el monitor | Comprueba que son 115200 baudios y prueba el otro puerto |
+| Nada en el monitor | Desconecta y vuelve a conectar el cable, abre el monitor otra vez y espera cinco segundos. Si sigue igual, prueba el otro puerto |
 | `No se pudo conectar` | Revisa la clave y que la red sea de 2,4 GHz |
 | `TIDAL no acepta el client_id o el client_secret` | Vuelve a escribir `claves` |
 | `TIDAL respondió 403` | TIDAL rechaza la petición: abre un aviso con el texto completo |

@@ -19,9 +19,10 @@ CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y
 # El hilo principal necesita bastante pila para HTTPS y JSON.
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=24576
 
-# Mensajes solo por el conector USB-UART (CH343), a 115200 baudios.
+# La placa aparece en el PC como dos puertos: el USB-UART (CH343, 115200 baudios)
+# y el USB propio del ESP32-S3. Los mensajes salen por los dos.
 CONFIG_ESP_CONSOLE_UART_DEFAULT=y
-CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG=y
 
 # Solo avisos y errores, para que la consola quede limpia.
 CONFIG_LOG_DEFAULT_LEVEL_WARN=y

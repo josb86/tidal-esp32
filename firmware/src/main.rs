@@ -77,6 +77,12 @@ impl App {
         if self.almacen.wifi().is_some() {
             self.conectar_wifi();
         }
+        self.serial
+            .esperar_a_alguien("tidal-esp32 listo. Pulsa Enter para empezar.");
+        self.ayuda();
+    }
+
+    fn ayuda(&self) {
         println!("{AYUDA}");
         self.siguiente_paso();
     }
@@ -84,9 +90,8 @@ impl App {
     fn atender_orden(&mut self) {
         let linea = self.serial.pedir("\n> ");
         let resultado = match Orden::leer(&linea) {
-            Orden::Vacia => Ok(()),
-            Orden::Ayuda => {
-                println!("{AYUDA}");
+            Orden::Vacia | Orden::Ayuda => {
+                self.ayuda();
                 Ok(())
             }
             Orden::Estado => {

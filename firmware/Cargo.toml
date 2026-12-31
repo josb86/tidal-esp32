@@ -1,7 +1,7 @@
 [package]
 name = "tidal-firmware"
 description = "Firmware de ejemplo de tidal-esp32 para ESP32-S3"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 publish = false

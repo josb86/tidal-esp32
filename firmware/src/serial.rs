@@ -1,7 +1,12 @@
-//! Lectura del monitor serial (puerto USB-UART, 115200 baudios).
+//! El monitor serial.
 //!
-//! Para escribir en el monitor basta con `println!`. Para leer hay que instalar
-//! el controlador de ESP-IDF, que va guardando lo que llega.
+//! La placa aparece en el PC como dos puertos: el USB-UART (chip CH343, 115200
+//! baudios) y el USB propio del ESP32-S3. Se atienden los dos a la vez para que dé
+//! igual cuál se abra.
+//!
+//! Para escribir basta con `println!`: ESP-IDF lo manda a ambos (ver
+//! `sdkconfig.defaults`). Para leer hay que instalar un controlador por puerto,
+//! que va guardando lo que llega.
 
 use std::io::Write;
 use std::ptr;
@@ -12,17 +17,43 @@ use tidal_consola::{EditorLinea, Tecla};
 
 const PUERTO: sys::uart_port_t = 0;
 
+extern "C" {
+    // Función de ESP-IDF que no viene en las definiciones de `esp-idf-svc`. Hace
+    // que lo que se escribe por el USB pase por el controlador; sin ella, el texto
+    // que no acaba en salto de línea (las preguntas) no llegaría al PC.
+    fn usb_serial_jtag_vfs_use_driver();
+}
+
 pub struct Serial {
     editor: EditorLinea,
+    /// Si ya se recibió algo, es que alguien está mirando.
+    hay_alguien: bool,
 }
 
 impl Serial {
     pub fn nuevo() -> Result<Self, EspError> {
-        // Se llama una sola vez, al arrancar, y nadie más usa este puerto para leer.
+        // Se llama una sola vez, al arrancar, y nadie más usa estos puertos para leer.
         esp!(unsafe { sys::uart_driver_install(PUERTO, 2048, 0, 0, ptr::null_mut(), 0) })?;
+        let mut usb = sys::usb_serial_jtag_driver_config_t {
+            // Aquí tiene que caber el QR completo.
+            tx_buffer_size: 8192,
+            rx_buffer_size: 2048,
+        };
+        esp!(unsafe { sys::usb_serial_jtag_driver_install(&mut usb) })?;
+        unsafe { usb_serial_jtag_vfs_use_driver() };
         Ok(Serial {
             editor: EditorLinea::default(),
+            hay_alguien: false,
         })
+    }
+
+    /// Repite un aviso hasta que se pulse Enter por primera vez. Así, al abrir el
+    /// monitor siempre se ve algo, aunque la placa arrancara mucho antes.
+    pub fn esperar_a_alguien(&mut self, aviso: &str) {
+        while !self.hay_alguien {
+            println!("{aviso}");
+            self.leer_linea_hasta(Instant::now() + Duration::from_secs(5));
+        }
     }
 
     /// Muestra una pregunta y espera la respuesta.
@@ -60,14 +91,8 @@ impl Serial {
 
     /// Procesa como mucho un byte. Devuelve la línea cuando se pulsa Enter.
     fn leer(&mut self, espera: Duration, secreto: bool) -> Option<String> {
-        let mut byte = 0u8;
-        let tics = (espera.as_millis() as u32 * sys::configTICK_RATE_HZ / 1000).max(1);
-        // `byte` tiene justo el tamaño pedido (1) y vive durante toda la llamada.
-        let leidos =
-            unsafe { sys::uart_read_bytes(PUERTO, ptr::from_mut(&mut byte).cast(), 1, tics) };
-        if leidos != 1 {
-            return None;
-        }
+        let byte = leer_byte(espera)?;
+        self.hay_alguien = true;
         let mut pantalla = std::io::stdout();
         let linea = match self.editor.recibir(byte) {
             Tecla::Nada => return None,
@@ -91,5 +116,28 @@ impl Serial {
         };
         let _ = pantalla.flush();
         linea
+    }
+}
+
+/// Espera un byte de cualquiera de los dos puertos.
+fn leer_byte(espera: Duration) -> Option<u8> {
+    let limite = Instant::now() + espera;
+    let mut byte = 0u8;
+    let destino = ptr::from_mut(&mut byte).cast();
+    loop {
+        // `byte` tiene justo el tamaño pedido (1) y vive durante las dos llamadas.
+        // El USB se mira sin esperar; en el UART se espera un tic (10 ms).
+        let leidos = unsafe {
+            match sys::usb_serial_jtag_read_bytes(destino, 1, 0) {
+                1 => 1,
+                _ => sys::uart_read_bytes(PUERTO, destino, 1, 1),
+            }
+        };
+        if leidos == 1 {
+            return Some(byte);
+        }
+        if Instant::now() >= limite {
+            return None;
+        }
     }
 }
