@@ -1,53 +1,87 @@
 use alloc::string::String;
 use core::fmt::{self, Write};
-use tidal_core::{Artista, Resultados};
+use tidal_core::{Album, Artista, Cancion, Playlist, Resultados};
+
+/// Algo que se puede escribir en una línea del monitor serial.
+pub trait EnLinea {
+    fn escribir(&self, salida: &mut impl Write) -> fmt::Result;
+}
+
+impl EnLinea for Cancion {
+    fn escribir(&self, salida: &mut impl Write) -> fmt::Result {
+        write!(salida, "{}", self.titulo)?;
+        if !self.version.is_empty() {
+            write!(salida, " ({})", self.version)?;
+        }
+        let (min, seg) = (self.segundos / 60, self.segundos % 60);
+        write!(
+            salida,
+            " - {} [{min}:{seg:02}]  id {}",
+            nombres(&self.artistas),
+            self.id
+        )
+    }
+}
+
+impl EnLinea for Album {
+    fn escribir(&self, salida: &mut impl Write) -> fmt::Result {
+        write!(salida, "{} - {}", self.titulo, nombres(&self.artistas))?;
+        if let Some(anio) = self.fecha.get(..4) {
+            write!(salida, " ({anio})")?;
+        }
+        write!(salida, ", {} canciones  id {}", self.canciones, self.id)
+    }
+}
+
+impl EnLinea for Artista {
+    fn escribir(&self, salida: &mut impl Write) -> fmt::Result {
+        write!(salida, "{}  id {}", self.nombre, self.id)
+    }
+}
+
+impl EnLinea for Playlist {
+    fn escribir(&self, salida: &mut impl Write) -> fmt::Result {
+        write!(
+            salida,
+            "{}, {} canciones  id {}",
+            self.titulo, self.canciones, self.uuid
+        )
+    }
+}
 
 /// Escribe los resultados de una búsqueda para leerlos en el monitor serial.
 pub fn mostrar_resultados(r: &Resultados, salida: &mut impl Write) -> fmt::Result {
     if r.esta_vacio() {
         return writeln!(salida, "Sin resultados.");
     }
-    if !r.canciones.is_empty() {
-        writeln!(salida, "\nCANCIONES")?;
+    seccion("CANCIONES", &r.canciones, salida)?;
+    seccion("ÁLBUMES", &r.albumes, salida)?;
+    seccion("ARTISTAS", &r.artistas, salida)?;
+    seccion("PLAYLISTS", &r.playlists, salida)
+}
+
+fn seccion(titulo: &str, elementos: &[impl EnLinea], salida: &mut impl Write) -> fmt::Result {
+    if !elementos.is_empty() {
+        writeln!(salida, "\n{titulo}")?;
     }
-    for c in &r.canciones {
-        write!(salida, "  {}", c.titulo)?;
-        if !c.version.is_empty() {
-            write!(salida, " ({})", c.version)?;
-        }
-        let (min, seg) = (c.segundos / 60, c.segundos % 60);
-        writeln!(
-            salida,
-            " - {} [{min}:{seg:02}]  id {}",
-            nombres(&c.artistas),
-            c.id
-        )?;
+    for e in elementos {
+        salida.write_str("  ")?;
+        e.escribir(salida)?;
+        salida.write_char('\n')?;
     }
-    if !r.albumes.is_empty() {
-        writeln!(salida, "\nÁLBUMES")?;
-    }
-    for a in &r.albumes {
-        write!(salida, "  {} - {}", a.titulo, nombres(&a.artistas))?;
-        if let Some(anio) = a.fecha.get(..4) {
-            write!(salida, " ({anio})")?;
-        }
-        writeln!(salida, ", {} canciones  id {}", a.canciones, a.id)?;
-    }
-    if !r.artistas.is_empty() {
-        writeln!(salida, "\nARTISTAS")?;
-    }
-    for a in &r.artistas {
-        writeln!(salida, "  {}  id {}", a.nombre, a.id)?;
-    }
-    if !r.playlists.is_empty() {
-        writeln!(salida, "\nPLAYLISTS")?;
-    }
-    for p in &r.playlists {
-        writeln!(
-            salida,
-            "  {}, {} canciones  id {}",
-            p.titulo, p.canciones, p.uuid
-        )?;
+    Ok(())
+}
+
+/// Escribe una lista numerada. `primero` es el número del primer elemento.
+pub fn mostrar_numerados(
+    elementos: &[impl EnLinea],
+    primero: usize,
+    salida: &mut impl Write,
+) -> fmt::Result {
+    for (i, e) in elementos.iter().enumerate() {
+        write!(salida, "{:>4}. ", primero + i)?;
+        e.escribir(salida)?;
+        salida.write_char('\n')?;
     }
     Ok(())
 }
@@ -67,7 +101,21 @@ fn nombres(artistas: &[Artista]) -> String {
 mod pruebas {
     use super::*;
     use alloc::vec;
-    use tidal_core::Cancion;
+
+    #[test]
+    fn lista_numerada() {
+        let p = |t: &str| Playlist {
+            uuid: "u".into(),
+            titulo: t.into(),
+            canciones: 3,
+        };
+        let mut s = String::new();
+        mostrar_numerados(&[p("Uno"), p("Dos")], 9, &mut s).unwrap();
+        assert_eq!(
+            s,
+            "   9. Uno, 3 canciones  id u\n  10. Dos, 3 canciones  id u\n"
+        );
+    }
 
     #[test]
     fn formato_de_cancion() {

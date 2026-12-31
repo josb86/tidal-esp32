@@ -11,6 +11,6 @@ mod qr;
 mod texto;
 
 pub use editor::{EditorLinea, Tecla};
-pub use orden::Orden;
+pub use orden::{Favoritos, Orden};
 pub use qr::dibujar_qr;
-pub use texto::mostrar_resultados;
+pub use texto::{mostrar_numerados, mostrar_resultados, EnLinea};

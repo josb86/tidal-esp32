@@ -67,6 +67,20 @@ Todo queda guardado: la próxima vez que enciendas la placa se conecta sola.
 buscar soda stereo
 ```
 
+## 5. Ver tu biblioteca
+
+```
+playlists
+lista 1
+favoritos
+```
+
+`playlists` muestra numeradas las que creaste y las que guardaste. `lista` abre una
+por su número, o por el `id` que aparece al buscar. Las listas largas salen de 20 en
+20: escribe `mas` para seguir.
+
+La placa solo lee tu biblioteca: no añade ni borra nada.
+
 ## Todas las órdenes
 
 | Orden | Qué hace |
@@ -76,6 +90,12 @@ buscar soda stereo
 | `claves` | Poner el client_id y el client_secret |
 | `login` | Iniciar sesión con el QR |
 | `buscar <texto>` | Buscar en TIDAL |
+| `playlists` | Ver tus playlists |
+| `lista <número>` | Ver las canciones de una playlist (vale también su `id`) |
+| `favoritos` | Ver tus canciones favoritas |
+| `favoritos albumes` | Ver tus álbumes favoritos |
+| `favoritos artistas` | Ver tus artistas favoritos |
+| `mas` | Seguir viendo la última lista |
 | `estado` | Ver qué está configurado y la memoria libre |
 | `salir` | Olvidar la sesión de TIDAL |
 | `borrar` | Borrar todo lo guardado en la placa |

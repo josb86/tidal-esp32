@@ -1,4 +1,4 @@
-//! Lógica de TIDAL: inicio de sesión con código y búsqueda.
+//! Lógica de TIDAL: inicio de sesión con código, búsqueda y biblioteca.
 //!
 //! Este paquete no sabe nada de WiFi, USB ni ESP32. Cuando necesita hablar con
 //! internet, se lo pide a quien lo usa a través del trait [`Http`]. Así la misma
@@ -20,4 +20,4 @@ mod modelos;
 pub use cliente::{Cliente, CodigoEnlace, Credenciales, EstadoLogin, Sesion};
 pub use error::Error;
 pub use http::{codificar_url, Http, Metodo, Peticion, Respuesta};
-pub use modelos::{Album, Artista, Cancion, Playlist, Resultados};
+pub use modelos::{Album, Artista, Cancion, Pagina, Playlist, Resultados};

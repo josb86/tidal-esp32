@@ -2,9 +2,9 @@
 
 Conecta un ESP32 a TIDAL. Librería no oficial, escrita en Rust.
 
-**Estado:** primera versión. Se conecta al WiFi, inicia sesión con un QR y busca
-canciones, álbumes, artistas y playlists desde el monitor serial. Todavía no
-reproduce música.
+**Estado:** se conecta al WiFi, inicia sesión con un QR, busca en TIDAL y muestra
+tus playlists y favoritos en el monitor serial. Solo lee tu biblioteca, no la
+cambia. Todavía no reproduce música.
 
 ## Para qué sirve
 
@@ -24,6 +24,7 @@ Raspberry Pi ni PC de por medio. Puede servir como base para:
 | Conectarse al WiFi y recordar la red | Funciona |
 | Iniciar sesión escaneando un QR, sin escribir la contraseña de TIDAL en la placa | Funciona |
 | Buscar canciones, álbumes, artistas y playlists | Funciona |
+| Ver tus playlists, sus canciones y tus favoritos | Hecho, probado solo en simulación |
 | Manejarlo todo desde el monitor serial, por cualquiera de los dos puertos USB | Funciona |
 | Renovar sola la sesión cuando caduca | Hecho, probado solo en simulación |
 | Reproducir música | Todavía no |
@@ -55,7 +56,8 @@ no hace falta instalar Rust. En resumen:
 5. Buscar, por ejemplo: `buscar soda stereo`.
 
 Placa probada: **Waveshare ESP32-S3-Pico** (ESP32-S3R2, 2 MB de PSRAM). El WiFi, el
-login y la búsqueda funcionan en ella con el TIDAL real.
+login y la búsqueda funcionan en ella con el TIDAL real. Las playlists y los
+favoritos solo se han probado con respuestas simuladas.
 
 ## Obtener el client_id y el client_secret
 
@@ -146,7 +148,7 @@ nombres `client_id:` ni `client_secret:`.
 
 | Carpeta | Qué hace | ¿Depende de la placa? |
 |---|---|---|
-| `crates/tidal-core` | Habla con TIDAL: login, renovación de la sesión y búsqueda | No |
+| `crates/tidal-core` | Habla con TIDAL: login, renovación de la sesión, búsqueda y biblioteca | No |
 | `crates/tidal-consola` | Órdenes, QR y textos del monitor serial | No |
 | `firmware` | WiFi, HTTPS, memoria flash y puerto serial del ESP32-S3 | Sí |
 

@@ -1,4 +1,4 @@
-//! Los datos que devuelve la búsqueda.
+//! Los datos que devuelven la búsqueda y la biblioteca.
 //!
 //! TIDAL envía muchos más campos. Aquí solo están los que se usan: el resto se
 //! descarta al leer la respuesta y no ocupa memoria en la placa.
@@ -85,17 +85,67 @@ impl Resultados {
     }
 }
 
+/// Un trozo de una lista que puede ser muy larga.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Pagina<T> {
+    pub elementos: Vec<T>,
+    /// Cuántos elementos hay en total, no solo en este trozo.
+    pub total: u32,
+    /// Posición desde la que hay que pedir el trozo siguiente, o `None` si este
+    /// es el último.
+    pub siguiente: Option<u32>,
+}
+
 // TIDAL envuelve cada lista en un objeto {"items": [...], "totalNumberOfItems": N}.
 #[derive(Deserialize)]
 #[serde(bound = "T: Deserialize<'de>")]
-struct Lista<T> {
+pub(crate) struct Lista<T> {
     #[serde(default = "Vec::new", deserialize_with = "nulo_es_vacio")]
     items: Vec<T>,
+    #[serde(
+        rename = "totalNumberOfItems",
+        default,
+        deserialize_with = "nulo_es_vacio"
+    )]
+    total: u32,
+}
+
+impl<T> Lista<T> {
+    /// `sacar` obtiene el elemento de lo que mandó TIDAL, o `None` para saltarlo.
+    pub(crate) fn en_pagina<U>(
+        self,
+        desde: u32,
+        limite: u32,
+        sacar: impl FnMut(T) -> Option<U>,
+    ) -> Pagina<U> {
+        // Se avanza lo pedido y no lo recibido, porque TIDAL puede quitar del
+        // trozo lo que no está disponible. Un trozo vacío siempre es el último:
+        // así no se pide para siempre si el total no cuadra.
+        let fin = desde.saturating_add(limite);
+        let siguiente = (!self.items.is_empty() && fin < self.total).then_some(fin);
+        Pagina {
+            total: self.total,
+            siguiente,
+            elementos: self.items.into_iter().filter_map(sacar).collect(),
+        }
+    }
+}
+
+/// Un elemento guardado en la biblioteca: `{"created": "...", "item": {...}}`.
+/// En las playlists, el campo se llama `playlist` en vez de `item`.
+#[derive(Deserialize)]
+#[serde(bound = "T: Deserialize<'de>")]
+pub(crate) struct Envuelto<T> {
+    #[serde(alias = "playlist", default = "Option::default")]
+    pub(crate) item: Option<T>,
 }
 
 impl<T> Default for Lista<T> {
     fn default() -> Self {
-        Lista { items: Vec::new() }
+        Lista {
+            items: Vec::new(),
+            total: 0,
+        }
     }
 }
 
