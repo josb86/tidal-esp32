@@ -403,9 +403,14 @@ impl App {
                 self.playlists.extend(p.elementos);
                 (texto, p.siguiente)
             }),
-            Vista::Favoritos(Favoritos::Canciones) => cliente
-                .canciones_favoritas(red, desde, n)
-                .map(|p| (texto_de("Tus canciones favoritas", primero, &p), p.siguiente)),
+            Vista::Favoritos(Favoritos::Canciones) => {
+                cliente.canciones_favoritas(red, desde, n).map(|p| {
+                    (
+                        texto_de("Tus canciones favoritas", primero, &p),
+                        p.siguiente,
+                    )
+                })
+            }
             Vista::Favoritos(Favoritos::Albumes) => cliente
                 .albumes_favoritos(red, desde, n)
                 .map(|p| (texto_de("Tus álbumes favoritos", primero, &p), p.siguiente)),
