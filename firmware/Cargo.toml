@@ -1,0 +1,30 @@
+[package]
+name = "tidal-firmware"
+description = "Firmware de ejemplo de tidal-esp32 para ESP32-S3"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+# Este paquete tiene su propio espacio de trabajo: usa otro compilador.
+[workspace]
+
+[[bin]]
+name = "tidal-firmware"
+harness = false
+
+[dependencies]
+tidal-core = { path = "../crates/tidal-core" }
+tidal-consola = { path = "../crates/tidal-consola" }
+anyhow = "1"
+embedded-svc = "0.29"
+esp-idf-svc = "0.54"
+serde_json = "1"
+
+[build-dependencies]
+embuild = "0.33"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1

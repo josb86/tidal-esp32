@@ -1,0 +1,11 @@
+# Compilación
+target/
+salida/
+.embuild/
+firmware/sdkconfig
+firmware/sdkconfig.old
+
+# Datos privados: nunca deben subirse
+.env
+*.secreto
+sesion*.json
